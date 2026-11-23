@@ -4625,3 +4625,38 @@
 .ph.ph-youtube-logo:before {
   content: "\e4fc";
 }
+
+/* ── the Fill weight ────────────────────────────────────────────────────
+   A second face of the same icon set: identical codepoints, solid glyphs.
+   Class `ph-fill` swaps the family (both rules carry !important; this one
+   is defined last, so at equal specificity it wins) — `ph ph-fill
+   ph-check-fat` is the filled check, `ph ph-fill ph-x` the filled x. */
+@font-face {
+  font-family: "Phosphor-Fill";
+  src:
+    url("./Phosphor-Fill.woff2") format("woff2"),
+    url("./Phosphor-Fill.woff") format("woff"),
+    url("./Phosphor-Fill.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+}
+.ph-fill {
+  font-family: "Phosphor-Fill" !important;
+}
+
+/* ── the Bold weight ────────────────────────────────────────────────────
+   The third face in play: `ph-bold` swaps the family like `ph-fill` does,
+   same codepoints, heavier strokes — used where a glyph must read as
+   "warned" rather than "solid". */
+@font-face {
+  font-family: "Phosphor-Bold";
+  src:
+    url("./Phosphor-Bold.woff2") format("woff2"),
+    url("./Phosphor-Bold.woff") format("woff"),
+    url("./Phosphor-Bold.ttf") format("truetype");
+  font-weight: normal;
+  font-style: normal;
+}
+.ph-bold {
+  font-family: "Phosphor-Bold" !important;
+}

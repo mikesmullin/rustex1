@@ -303,6 +303,9 @@ pub fn serve(mut stream: TcpStream, state: Arc<State>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
     let _ = stream.set_nodelay(true);
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    // The perimeter reasons about who is knocking, which is the socket, not
+    // the request. Captured before a single byte is read.
+    let peer = stream.peer_addr().ok().map(|a| a.ip());
 
     let mut buf: Vec<u8> = Vec::with_capacity(2048);
     // `peek` never advances the socket, so every call reports the *same* prefix of
@@ -379,6 +382,13 @@ pub fn serve(mut stream: TcpStream, state: Arc<State>) {
     if looks_like_upgrade {
         match state.ws_route(&req.path) {
             Some(route) => {
+                // The gate runs before the upgrade too: a banned IP must
+                // not reach even the websocket handshake.
+                if let Some(g) = state.gate.get() {
+                    if !g.early(&req, peer) {
+                        return;
+                    }
+                }
                 hub::session(stream, Arc::clone(&state), route);
                 return;
             }
@@ -458,6 +468,37 @@ pub fn serve(mut stream: TcpStream, state: Arc<State>) {
         }
     }
 
+    // The perimeter gate: the app decides — let the request through, hang
+    // up as if firewalled, or answer it here (login). Runs after the body
+    // read because the login form is a body.
+    if let Some(g) = state.gate.get() {
+        match g.handle(&req, peer) {
+            crate::GateVerdict::Allow => {}
+            crate::GateVerdict::HangUp => return,
+            crate::GateVerdict::Reply(r) => {
+                let mut head = format!(
+                    "HTTP/1.1 {} {}\r\ncontent-type: {}\r\ncontent-length: {}\r\nconnection: close\r\n",
+                    r.status,
+                    reason_phrase(r.status),
+                    r.content_type,
+                    if head_only { 0 } else { r.body.len() },
+                );
+                for (k, v) in &r.headers {
+                    head.push_str(k);
+                    head.push_str(": ");
+                    head.push_str(v);
+                    head.push_str("\r\n");
+                }
+                head.push_str("\r\n");
+                let _ = stream.write_all(head.as_bytes());
+                if !head_only {
+                    let _ = stream.write_all(&r.body);
+                }
+                return;
+            }
+        }
+    }
+
     let result = route(&mut stream, &req, &state, head_only);
     if let Err(e) = result {
         log("warn", &format!("{} {} → {}", req.method, req.path, e));
@@ -466,6 +507,19 @@ pub fn serve(mut stream: TcpStream, state: Arc<State>) {
 
 fn find_head_end(buf: &[u8]) -> Option<usize> {
     buf.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4)
+}
+
+    /// Reason phrases for the statuses a gate reply uses.
+fn reason_phrase(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        204 => "No Content",
+        302 => "Found",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        _ => "",
+    }
 }
 
 /// Does this request head ask for a websocket upgrade?

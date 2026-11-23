@@ -64,6 +64,40 @@ pub type ApiHandler = Box<dyn Fn(&Arc<State>, &Request) -> Response + Send + Syn
 /// never thought to enumerate.
 pub type RawHandler = Box<dyn Fn(&Arc<State>, &Request, &mut Stream<'_>) + Send + Sync + 'static>;
 
+/// The perimeter gate (PLAN44 D12): one check in front of **every** route —
+/// static, API and websocket alike. The devserver knows nothing about
+/// cookies, shields or bans; the app implements this and the server asks.
+///
+/// Two moments, two methods: `early` before the websocket branch (nothing
+/// is read yet, and a banned IP must not even reach the upgrade), and
+/// `handle` after the body is read, where the gate may answer a request of
+/// its own (the login form) or hang up.
+pub trait Gate: Send + Sync {
+    /// `false` drops the connection with no reply at all — "as if
+    /// firewalled". Reads nothing, answers nothing.
+    fn early(&self, req: &Request, peer: Option<std::net::IpAddr>) -> bool;
+    /// The full decision once the body is available.
+    fn handle(&self, req: &Request, peer: Option<std::net::IpAddr>) -> GateVerdict;
+}
+
+pub enum GateVerdict {
+    /// Through to the routes.
+    Allow,
+    /// Drop the connection with no reply (shields up + anonymous).
+    HangUp,
+    /// The gate answers this request itself (login).
+    Reply(GateReply),
+}
+
+/// A gate's own reply: status + raw headers + body. Unlike [`Response`] it
+/// can express a `Set-Cookie`, which is the whole reason it exists.
+pub struct GateReply {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub content_type: &'static str,
+    pub body: Vec<u8>,
+}
+
 /// How to serve an app's own websocket channel.
 ///
 /// Deliberately push-first: a feed the browser only listens to needs nothing
@@ -120,6 +154,7 @@ pub struct Server {
     json_only: Vec<String>,
     on_start: Option<Box<dyn FnOnce(Arc<State>) + Send + 'static>>,
     force_rebuild: bool,
+    gate: Option<Arc<dyn Gate>>,
 }
 
 impl Server {
@@ -132,7 +167,14 @@ impl Server {
             json_only: Vec::new(),
             on_start: None,
             force_rebuild: false,
+            gate: None,
         }
+    }
+
+    /// Install the perimeter gate. Runs in front of every route.
+    pub fn gate(mut self, gate: Arc<dyn Gate>) -> Self {
+        self.gate = Some(gate);
+        self
     }
 
     /// Register an app route for any method (`GET`, `POST`, `PUT`, `PATCH`,
@@ -288,6 +330,7 @@ impl Server {
             json_only,
             on_start,
             force_rebuild,
+            gate,
         } = self;
         let app_ws: HashMap<String, Arc<WsRoute>> = ws
             .into_iter()
@@ -298,6 +341,9 @@ impl Server {
             .collect();
 
         let state = Arc::new(State::new(config, api));
+        if let Some(g) = gate {
+            state.set_gate(g);
+        }
         // The HMR socket registers itself as a channel rather than being a
         // special case in the request path — one mechanism, one code path.
         state.add_ws(

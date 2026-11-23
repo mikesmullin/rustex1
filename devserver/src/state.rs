@@ -78,6 +78,10 @@ pub struct State {
     /// Sorted longest-prefix-first on insert so dispatch does not depend on the
     /// order the app happened to register them in.
     pub raw: Mutex<Vec<(String, Arc<RawHandler>)>>,
+    /// The perimeter gate, if the app installed one (see [`crate::Gate`]).
+    /// `OnceLock` because it is set once at startup and read on every request.
+    pub gate: std::sync::OnceLock<Arc<dyn crate::Gate>>,
+
     /// Path patterns that must answer **JSON** even when nothing serves them.
     ///
     /// A request that matches no `api` route, no built-in and no `raw` prefix falls
@@ -164,6 +168,7 @@ impl State {
             api: Arc::new(api),
             ws: Mutex::new(HashMap::new()),
             raw: Mutex::new(Vec::new()),
+            gate: std::sync::OnceLock::new(),
             // The one rule the request path used to hardcode, now expressed through
             // the same matcher everything else uses. `/api/*` covers any path under
             // `/api/` with at least one segment after it — the exact set
@@ -208,6 +213,11 @@ impl State {
     /// Register (or replace) a websocket channel. Apps should go through
     /// [`Server::ws`](crate::Server::ws) instead; this exists so `run()` can
     /// install the dev server's own HMR route the same way.
+    /// Install the perimeter gate once, at startup.
+    pub fn set_gate(&self, gate: Arc<dyn crate::Gate>) {
+        let _ = self.gate.set(gate);
+    }
+
     pub fn add_ws(&self, path: &str, route: Arc<WsRoute>) {
         self.ws
             .lock()
