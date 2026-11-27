@@ -1,27 +1,6 @@
-/**
- * rustex1 HMR client — shipped by the kit, served at `/hot.mjs`.
- *
- * Speaks m-js's hot-reload protocol — one socket at `/__m_hmr`, `{type:'connected'}`
- * then `{type:'change', path}` — so the rules the framework documents still hold:
- *
- *   .css            → clone + cache-bust the <link>, no redraw
- *   .js / .mjs      → re-import with a cache-bust, then window.__M_BOOT__(t)
- *   .html           → full reload (the document shell changed)
- *
- * plus three messages a rustex1 dev server adds, which a stock m-js client
- * simply ignores:
- *
- *   {type:'build',   phase:'start'|'ok'|'error', target, ms, error}
- *   {type:'restart'}                              → the backend process is being replaced
- *   {type:'connected', bootId}                    → a bootId change forces one full reload
- *
- * Nothing here knows the app's name: the wasm artifact URLs come from
- * `GET /api/config`. State the Rust side reads back lives on `window.__HMR__`.
- */
-
 const HMR_PROTO = location.protocol === 'https:' ? 'wss' : 'ws'
 
-/** Filled in by config(); defaults are what every rustex1 app uses. */
+
 const cfg = {
   app: 'app',
   pkgJs: '/pkg/app.js',
@@ -31,18 +10,13 @@ const cfg = {
 
 let configPromise = null
 
-/** `GET /api/config`, once. app.mjs and the .rs fallback both use it. */
+
 export function config() {
   if (!configPromise) {
     configPromise = fetch('/api/config', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : {}))
       .then((json) => {
         Object.assign(cfg, json || {})
-        // Publish the mode for the Rust side, which reads it in `spawn_all()`
-        // (kit/src/api.rs) to decide whether to poll the dev-server endpoints.
-        // `app.mjs` awaits this promise before importing the wasm, so the flag
-        // is always set before any Rust runs. Anything that never answers
-        // `dev` stays in dev mode, so existing apps are untouched.
         window.__RUSTEX1_DEV__ = cfg.dev !== false
         return cfg
       })
@@ -66,10 +40,6 @@ const stats = (window.__HMR__ ||= {
 
 const root = document.documentElement
 
-// ---------------------------------------------------------------------------
-// the pieces of chrome this client owns — created on demand, so an app's
-// index.html only has to contain <div id="app">
-// ---------------------------------------------------------------------------
 
 function ensure(tag, id, className, parent = document.body) {
   if (id) {
@@ -83,9 +53,6 @@ function ensure(tag, id, className, parent = document.body) {
   return el
 }
 
-// ---------------------------------------------------------------------------
-// flash line (a 1s strip so rebuilds are visible while demoing)
-// ---------------------------------------------------------------------------
 
 let flashTimer = null
 function flash(text, tone = 'ok') {
@@ -97,16 +64,6 @@ function flash(text, tone = 'ok') {
   flashTimer = setTimeout(() => (el.hidden = true), 1400)
 }
 
-// ---------------------------------------------------------------------------
-// diagnostic overlay (pushed, not polled — the server already has the text, and
-// the Rust side can call this through the hooks bridge)
-//
-// The template linter owns this panel. Rust compile errors deliberately do NOT:
-// cargo's stderr is already in the terminal running the build, which is where a
-// developer reads it, and a fixed panel parked over the app was worse than
-// useless for a failure that is somebody else's console output. See the `build`
-// handler — the failure still lands in `__HMR__.error` and the console.
-// ---------------------------------------------------------------------------
 
 function overlay(message, target) {
   const box = ensure('div', 'hmr-overlay')
@@ -126,9 +83,6 @@ function overlay(message, target) {
     box.appendChild(pre)
   }
   const head = box.querySelector('#overlay-title')
-  // The panel is the linter's. Anything else that pushes into it is titled by
-  // its target — never claimed to be a build failure, which is no longer routed
-  // here at all.
   head.textContent =
     target === 'template lint'
       ? 'template lint — fix the directives below'
@@ -143,9 +97,6 @@ document.addEventListener('click', (e) => {
   if (e.target?.id === 'overlay-close') overlay(null)
 })
 
-// ---------------------------------------------------------------------------
-// the m-js side of things
-// ---------------------------------------------------------------------------
 
 function reloadCss(href) {
   const clean = href.split('?')[0]
@@ -176,7 +127,6 @@ async function reloadJs(path) {
   stats.pulse += 1
   const url = path.startsWith('/') ? path : '/' + path
   try {
-    // Preload so __M_BOOT__ resolves the already-fresh module instance.
     await import(url + '?t=' + bust)
   } catch (err) {
     console.warn('[m.hmr] preload failed', err)
@@ -190,9 +140,6 @@ async function reloadJs(path) {
   }
 }
 
-// ---------------------------------------------------------------------------
-// coalescer: one rebuild touches /pkg/*.js and /pkg/*.wasm — that is one boot
-// ---------------------------------------------------------------------------
 
 let pending = { css: new Set(), js: new Set(), html: false }
 let flushTimer = null
@@ -243,9 +190,6 @@ function classify(path) {
   return true
 }
 
-// ---------------------------------------------------------------------------
-// socket
-// ---------------------------------------------------------------------------
 
 let socket = null
 let backoff = 500
@@ -304,14 +248,10 @@ function connect() {
           stats.error = ''
           overlay(null)
           flash(`${msg.target} rebuilt in ${msg.ms}ms`, 'ok')
-          // Tell the app its telemetry moved, if it cares.
           window.__RUSTEX1__MOD?.pulse?.()
         } else if (msg.phase === 'error') {
           stats.phase = 'failed'
           stats.error = msg.error || 'build failed'
-          // No overlay on purpose: the compile errors are already in the shell
-          // running cargo. One short flash, and the full text kept where a
-          // program can still read it — the console and `__HMR__.error`.
           console.error(`[m.hmr] ${msg.target} build failed\n${stats.error}`)
           flash(`${msg.target} build failed`, 'err')
         }
@@ -343,18 +283,6 @@ function connect() {
 if (!window.__M_HMR_STARTED__) {
   window.__M_HMR_STARTED__ = true
   config().then((c) => {
-    // A production server has nothing to hot-replace, so do not open the socket
-    // at all. The distinction matters: `connect()`'s `close` handler reschedules
-    // itself unconditionally with backoff capped at 4 s, so an upgrade that is
-    // refused (or never answered) becomes a permanent retry loop — one TCP
-    // connect plus TLS handshake per tab, forever.
-    //
-    // `connected`/`phase` are then set by hand, because `live.rs` reads
-    // `__HMR__.connected` at 5 Hz to drive the status chip. Leaving it false
-    // would park a red OFFLINE badge on a pod whose /health says `ready: true`.
-    // `true` is the least-wrong of the two values the field admits: it drives a
-    // *liveness* indicator, and this app genuinely is live — it just has no
-    // build pipeline, which is what `phase: 'live'` and `building: false` say.
     if (c.dev === false) {
       stats.connected = true
       stats.building = false
@@ -363,7 +291,7 @@ if (!window.__M_HMR_STARTED__) {
       return
     }
     connect()
-  }) // know the artifact URLs before the first message lands
+  })
 }
 
 export { connect, overlay, stats, flash }

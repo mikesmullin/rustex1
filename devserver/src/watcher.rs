@@ -1,13 +1,3 @@
-//! Filesystem watcher → build pipeline → websocket notification.
-//!
-//! Three classes of edit, three different hot-reload behaviours:
-//!
-//! | you edit                    | what happens                                              |
-//! |-----------------------------|-----------------------------------------------------------|
-//! | wasm-side sources           | cargo + wasm-bindgen → `{change:/pkg/<lib>.js}` → m-js hot swap, no reload |
-//! | backend sources             | cargo → process re-exec → client reconnect + full reload   |
-//! | any static asset            | `{change:/…}` → the m-js client's own css/module/document rules |
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -18,10 +8,7 @@ use notify::{Event, EventKind, RecursiveMode, Watcher};
 use crate::build;
 use crate::state::{log, State};
 
-/// Wait this long after the last event before acting, so an editor that writes
-/// a file three times produces one build.
 const DEBOUNCE: Duration = Duration::from_millis(120);
-/// …but never hold back a rebuild for longer than this.
 const MAX_WAIT: Duration = Duration::from_millis(800);
 
 pub fn spawn(state: Arc<State>) {
@@ -52,13 +39,13 @@ pub fn spawn(state: Arc<State>) {
     }
 
     std::thread::spawn(move || {
-        let _watcher = watcher; // must outlive the loop
+        let _watcher = watcher;
         loop {
             let mut paths: HashSet<PathBuf> = HashSet::new();
             match rx.recv() {
                 Ok(Ok(ev)) => collect(&state, &mut paths, ev),
                 Ok(Err(e)) => log("warn", &format!("watcher error: {e}")),
-                Err(_) => break, // channel closed
+                Err(_) => break,
             }
 
             let started = Instant::now();
@@ -89,12 +76,10 @@ fn collect(state: &State, out: &mut HashSet<PathBuf>, ev: Event) {
     }
 }
 
-/// Ignore generated output, build dirs and editor scratch files.
 fn is_noise(state: &State, path: &Path) -> bool {
     if path.starts_with(&state.config.root.join("target")) {
         return true;
     }
-    // wasm-bindgen's own output — reporting it would double every swap.
     if path.components().any(|c| c.as_os_str() == "pkg") {
         return true;
     }
@@ -141,7 +126,6 @@ fn act(state: &Arc<State>, paths: HashSet<PathBuf>) {
         } else if under(&state.config.server_watch_abs()) && is_source(&path) {
             batch.server.push(rel(state, &path));
         } else {
-            // A static asset: the URL is relative to whichever root owns it.
             for root in &state.config.static_watch {
                 if let Ok(r) = path.strip_prefix(root) {
                     if r.components().any(|c| c.as_os_str() == "pkg") {

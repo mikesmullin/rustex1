@@ -1,13 +1,3 @@
-//! Talking to the Rust backend.
-//!
-//! `fetch` is reached through `globalThis` and parsed with `response.json()`, so
-//! the frontend needs no serde and no typed request/response graph — the server's
-//! JSON is read with the same reflection helpers as everything else.
-//!
-//! The kit polls the two dev-server endpoints on its own ([`spawn_all`]), which
-//! is how any app gets the HMR status panel, the build log and the "is the
-//? server up" indicator for free.
-
 use js_sys::{Array, Function, Object, Promise};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -19,8 +9,6 @@ use crate::mjs;
 use crate::session;
 use crate::BUILD_BUDGET_MS;
 
-/// `GET`(or `method`) `path` → parsed JSON into `then`. Failures are logged and
-/// mirrored into `$store.session.error`; the callback only sees success.
 pub fn get<F>(path: &str, method: Option<&str>, mut then: F)
 where
     F: FnMut(JsValue) + 'static,
@@ -28,8 +16,6 @@ where
     send(path, method, None, move |v| then(v));
 }
 
-/// Any method, optionally with a JSON body (pass a JS object; it is
-/// `JSON.stringify`d for you).
 pub fn send<F>(path: &str, method: Option<&str>, body: Option<&JsValue>, mut then: F)
 where
     F: FnMut(JsValue) + 'static,
@@ -45,7 +31,6 @@ where
     });
 }
 
-/// `POST` a JS object as JSON. `then` sees the parsed response.
 pub fn post_json<F>(path: &str, payload: &JsValue, then: F)
 where
     F: FnMut(JsValue) + 'static,
@@ -64,12 +49,9 @@ async fn request(
 
     let resp = match (method, body) {
         (Some(m), Some(payload)) => {
-            // Serialize in JS rather than carrying serde across the boundary.
             let text = js_sys::JSON::stringify(payload)?;
             let init = Object::new();
             js::set_str(&init, "method", m);
-            // HeadersInit must be an object (or array of pairs) — a bare
-            // "name: value" string is rejected by fetch().
             let headers = Object::new();
             js::set_str(&headers, "content-type", "application/json");
             js::set(&init, "headers", &headers.into());
@@ -89,9 +71,6 @@ async fn request(
         }
     };
 
-    // A 4xx/5xx with a JSON body is still information: handlers conventionally
-    // reply `{ok:false, error:"…"}`, and the app needs that text (e.g. "summary
-    // is required"). Only network errors or a non-JSON body count as failures.
     let status = js::get_num(&resp, "status");
     let json_p = js::call(&resp, "json", &[]);
     match JsFuture::from(json_p.dyn_into::<Promise>()?).await {
@@ -119,9 +98,6 @@ fn fail(err: &JsValue) {
     session::write("session", "online", &JsValue::FALSE);
 }
 
-// ---------------------------------------------------------------------------
-// dev-server endpoints
-// ---------------------------------------------------------------------------
 
 pub fn fetch_status() {
     get("/api/status", None, |v| {
@@ -168,7 +144,6 @@ pub fn fetch_builds() {
     });
 }
 
-/// `POST /api/rebuild` — the browser asking the backend to run cargo again.
 pub fn rebuild_now() {
     session::write("session", "building", &JsValue::TRUE);
     get("/api/rebuild", Some("POST"), move |v| {
@@ -189,24 +164,12 @@ pub fn rebuild_now() {
     });
 }
 
-/// `POST /api/restart` — hand the port to a freshly built server binary.
 pub fn restart_server() {
     get("/api/restart", Some("POST"), |_| {
         session::toast("restarting the rust server…", "warn");
     });
 }
 
-/// Whether the backend is a dev server.
-///
-/// `hot.mjs` publishes this from `GET /api/config` before the wasm is imported
-/// (`app.mjs` awaits `config()` first), so it is known by the time
-/// [`spawn_all`] runs.
-///
-/// Absent means **true**. A server that says nothing about `dev` is an older dev
-/// server — or any app that has not adopted the flag — and quietly deleting its
-/// status panel would be a regression the kit has no right to impose. Only an
-/// explicit `false` turns the telemetry off, so this is opt-in for the server
-/// and a no-op for everything already on the kit.
 fn dev_mode() -> bool {
     let v = js::get(&js::window(), "__RUSTEX1_DEV__");
     if js::is_missing(&v) {
@@ -215,20 +178,6 @@ fn dev_mode() -> bool {
     v.is_truthy()
 }
 
-/// Initial pulls + the low-frequency poll. Structural churn stays cheap; the
-/// 60 fps work belongs in the app's own frame loop.
-///
-/// Both endpoints are *dev-server* routes: a production server has no build
-/// queue and no watcher, so the polling is pure traffic. It is worse than
-/// merely useless when those routes 404, because the failure lands in `fail()`,
-/// which writes `session.error` and `session.online = false` — a healthy
-/// deployed app rendering itself offline. `live.rs` derives the same chip from
-/// `window.__HMR__.connected`, so a client with no socket gets the identical red
-/// badge from the other direction.
-///
-/// A production server says so with `"dev": false` on `/api/config`, and both
-/// halves of that are then honoured here. See [`dev_mode`] for why the default
-/// keeps polling.
 pub fn spawn_all() {
     if !dev_mode() {
         js::log("[rustex1] dev telemetry disabled (server reports dev:false)");

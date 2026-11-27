@@ -1,8 +1,3 @@
-//! The rustex1 demo backend.
-//!
-//! The dev server itself is the shared `rustex1-devserver` crate; an app's
-//! `main.rs` is just configuration plus its own JSON routes.
-
 use std::path::Path;
 
 use rustex1_devserver::{args_to_config, Config, Server};
@@ -14,7 +9,6 @@ fn main() {
     let (config, rebuild) = args_to_config(&args, Config::discover(&start));
 
     let mut server = Server::new(config)
-        // App-specific routes: this is the whole extension point.
         .api("/api/echo", |state, req| {
             let msg = req
                 .query

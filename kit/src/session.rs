@@ -1,17 +1,3 @@
-//! The stores the kit owns.
-//!
-//! `M.store()` keeps its bucket on `window`, so re-registering these definitions
-//! after a hot swap **merges the new methods and keeps the data**. That single
-//! fact is what makes Rust hot reload feel like real HMR.
-//!
-//! | store | what it is for |
-//! |---|---|
-//! | `session` | dev-server + HMR telemetry, mirrored from `window.__HMR__` and `GET /api/*` |
-//! | `toasts` | the transient message queue rendered by [`crate::ui`] |
-//!
-//! Anything an app wants to survive a swap goes in a store of its own — Rust
-//! thread-locals are per-wasm-instance and reset on every rebuild.
-
 use js_sys::{Array, Date, Object};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -29,7 +15,6 @@ pub fn register() {
     toasts();
 }
 
-// ---------------------------------------------------------------------------
 
 fn session() {
     let mut d = Def::new();
@@ -93,7 +78,6 @@ fn toasts() {
             while next.length() > max {
                 next.shift();
             }
-            // Replace (not mutate) so m-js sees a new value and schedules a draw.
             js::set(&this, "items", &next.into());
             schedule_toast_expiry(js::get_num(&this, "ttl"));
             JsValue::UNDEFINED
@@ -137,7 +121,6 @@ fn toasts() {
             JsValue::UNDEFINED
         });
     mjs::store("toasts", &d.finish());
-    // On hot reload existing toasts survive; arrange their expiry as well.
     let store = mjs::store_ref("toasts");
     let items = js::get(&store, "items");
     if let Some(list) = items.dyn_ref::<Array>() {
@@ -163,11 +146,7 @@ fn schedule_toast_expiry(delay: f64) {
     });
 }
 
-// ---------------------------------------------------------------------------
-// helpers
-// ---------------------------------------------------------------------------
 
-/// Push a toast from Rust (used by boot, the build pipeline and the API layer).
 pub fn toast(text: &str, tone: &str) {
     let s = mjs::store_ref("toasts");
     js::call(
@@ -177,7 +156,6 @@ pub fn toast(text: &str, tone: &str) {
     );
 }
 
-/// Write one field on a store proxy; m-js coalesces the redraw.
 pub fn write(store: &str, key: &str, value: &JsValue) {
     let s = mjs::store_ref(store);
     if !js::is_missing(&s) {
@@ -197,7 +175,6 @@ pub fn read(store: &str, key: &str) -> JsValue {
     js::get(&mjs::store_ref(store), key)
 }
 
-/// Read a numeric field off a store, for app loops that derive from telemetry.
 pub fn read_num(store: &str, key: &str) -> f64 {
     let s = mjs::store_ref(store);
     js::get_num(&s, key)

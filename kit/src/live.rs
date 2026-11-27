@@ -1,13 +1,3 @@
-//! The kit's own loops: mirror the hot client's telemetry into `$store.session`.
-//!
-//! Everything here is **low frequency** and goes through the diff, which is how
-//! m-js wants structural change done. High-frequency work (an animation, a live
-//! meter) belongs in the app, written as *one* DOM attribute per frame — see
-//! `app/src/live.rs` in the rustex1 demo for the pattern.
-//!
-//! All loops are owned by [`crate::lifecycle`]: a superseded wasm instance stops
-//! re-arming itself instead of fighting the new one for the same node.
-
 use crate::hooks;
 use crate::js;
 use crate::lifecycle;
@@ -17,8 +7,6 @@ pub fn spawn() {
     telemetry();
 }
 
-/// 5 Hz: `window.__HMR__` (written by the JS hot client) → the `session` store,
-/// so Rust panels can render HMR state without touching the DOM themselves.
 fn telemetry() {
     lifecycle::every(200.0, || {
         let stats = hooks::stats();

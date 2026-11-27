@@ -1,63 +1,3 @@
-//! Form field widgets — each one a reusable m-js component, so an app's form is
-//! a list of `Node::host(...)` calls rather than hand-built inputs.
-//!
-//! They exist for one metric: **the fewest clicks and keystrokes to a submitted
-//! task.** Each widget offers the shortest honest path to a valid value:
-//!
-//! | widget | replaces | why it is faster |
-//! |---|---|---|
-//! | [`TEXT`] `uiText` | `<input>` + label | Enter submits when `submitOnEnter`, so a bar is "type, Enter" |
-//! | [`AREA`] `uiArea` | `<textarea>` | plain Enter = newline (as it should be), ⌘/Ctrl+Enter submits |
-//! | [`NUMBER`] `uiNumber` | `<input type=number>` | − / + buttons: one click instead of typing a digit |
-//! | [`DATE`] `uiDate` | `<input type=date>` | `today` `+1w` `+1mo` `clear` chips: one click, no picker, no typing |
-//! | [`CHOICE`] `uiChoice` | `<select>` | segmented control: one click instead of open-then-choose; ←/→/↑/↓ also work |
-//! | [`CHIPS`] `uiChips` | a comma-separated box | Enter/Space commits a token, Backspace pops the last, × removes any |
-//! | [`TOGGLE`] `uiToggle` | a checkbox | one click on a target the size of its row |
-//!
-//! ## The value contract
-//!
-//! A widget is handed the **store object** and the **field name**, and reads and
-//! writes that object directly:
-//!
-//! ```text
-//!   host    <span x-component="uiText" name="summary" :model="$store.draft" label="Summary"></span>
-//!   widget  reads  model[name]        (a computed `value`, so it renders current)
-//!           writes model[name] = new  (→ m-js schedules the redraw)
-//!           and also dispatches a bubbling `field` event { name, value }
-//! ```
-//!
-//! The store write is primary: one property write on a reactive proxy is what
-//! drives the UI, and a host needs no listener wiring. The `field` event is
-//! published as well, so containers that prefer the documented m-js idiom —
-//! `@field="onField($event)"` for a dirty flag, validation or autosave — get it
-//! too. `tasks1/web/probe.html` is the live check that both still work.
-//!
-//! Enter/⌘Enter can reach the host either way: pass the page's method as a prop
-//! (`:on-submit="submit"`, which the widget calls), or bind Enter on the host's
-//! own container and let it bubble out of the widget:
-//!
-//! ```ignore
-//! m("div").class("bar-row").on("keydown.enter", "submit()")
-//! ```
-//!
-//! Both work. uiChips uses `.stop` on Enter/Space for that reason — committing a
-//! token must not also submit the form.
-//!
-//! ## Three constraints that cost real debugging time
-//!
-//! * **Attribute names are lowercased by the HTML parser.** A prop declared
-//!   `submitOnEnter` and set from markup as `submitOnEnter=""` arrives as
-//!   `submitonenter`. Set and read props in kebab-case (`submit-on-enter`,
-//!   `:on-submit`), which is idiomatic HTML anyway.
-//! * **`$el` is the widget's rendered root**, not the host element. Host
-//!   attributes become *props on the scope* — so `name` must be read from
-//!   `this`, never from `$el`, or every event carries `name: ""`.
-//! * **`js::cb` already passes `this`.** A method's closure signature is
-//!   `(scope, callArgs)` where `callArgs[0]` is the template's first argument —
-//!   indexing as if `this` occupied slot 0 silently reads `undefined`.
-//! Widgets never name an app's store: `model` is whatever object the host passes,
-//! and `name` is the key within it.
-
 use js_sys::{Array, Reflect};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
@@ -87,29 +27,15 @@ pub fn register() {
     ui_toggle();
 }
 
-// ---------------------------------------------------------------------------
-// the value contract
-// ---------------------------------------------------------------------------
 
 pub const FIELD_EVENT: &str = "field";
 
-/// Publish a new value, two ways at once:
-///
-/// 1. **the store write** — `model[name] = value`. This is what drives the UI: a
-///    property write on a reactive m-js proxy schedules the redraw, and a host
-///    needs no listener wiring at all.
-/// 2. **the m-js idiom** — a bubbling `field` event carrying `{name, value}`, so
-///    a host container can also `@field="onField($event)"` for dirty flags,
-///    validation or autosave, exactly as the framework documents.
-///
-/// `el` is the dispatch origin (`$el` in the template); pass an undefined
-/// JsValue where a handler has none and the store write still happens.
 fn write_value(scope: &JsValue, el: &JsValue, value: &str) {
     let name = js::get_str(scope, "name");
 
     let model = js::get(scope, "model");
     if js::is_missing(&model) {
-        js::set_str(scope, "localValue", value); // usable without a model
+        js::set_str(scope, "localValue", value);
     } else if !name.is_empty() {
         js::set(&model, &name, &JsValue::from_str(value));
     }
@@ -122,7 +48,6 @@ fn write_value(scope: &JsValue, el: &JsValue, value: &str) {
     }
 }
 
-/// Read the current value: from the host's model when present, else local state.
 fn read_value(scope: &JsValue) -> String {
     let model = js::get(scope, "model");
     if js::is_missing(&model) {
@@ -142,11 +67,6 @@ fn read_value(scope: &JsValue) -> String {
     }
 }
 
-/// Ask the host to submit (Enter in the bar, ⌘Enter in an area).
-///
-/// Prop keys are the *literal attribute name* — the HTML parser lowercases them,
-/// so a camelCase prop set from markup would never be found. Hosts pass
-/// `:on-submit="submit"`; both spellings are accepted for programmatic use.
 fn emit_submit(scope: &JsValue) {
     for key in ["on-submit", "onsubmit", "onSubmit"] {
         if let Ok(f) = js::get(scope, key).dyn_into::<js_sys::Function>() {
@@ -156,7 +76,6 @@ fn emit_submit(scope: &JsValue) {
     }
 }
 
-/// Same reason: read a boolean prop under its lowercased name too.
 fn flag(scope: &JsValue, name: &str) -> bool {
     if js::get_bool(scope, name) {
         return true;
@@ -168,7 +87,6 @@ fn value_of(ev: &JsValue) -> String {
     js::get_str(&js::get(ev, "target"), "value")
 }
 
-/// `commit($el, $event)` — the ubiquitous "the user typed" handler.
 fn commit() -> impl FnMut(JsValue, Array) -> JsValue {
     |this, args| {
         write_value(&this, &js::arg(&args, 0), &value_of(&js::arg(&args, 1)));
@@ -183,9 +101,6 @@ fn own_strings(this: &JsValue, prop: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-// ---------------------------------------------------------------------------
-// shared shape
-// ---------------------------------------------------------------------------
 
 fn common(d: &mut Def) {
     d.prop_str("name", "")
@@ -196,10 +111,7 @@ fn common(d: &mut Def) {
         .prop_str("localValue", "")
         .prop_bool("required", false)
         .prop_bool("bare", false)
-        // opt into a wider grid cell — for fields whose content is intrinsically
-        // wide (status labels, chip lists) rather than letting them overflow
         .prop_bool("wide", false)
-        // the current value, always derived from the host's model
         .getter("value", |this, _args| JsValue::from_str(&read_value(&this)));
 }
 
@@ -222,9 +134,6 @@ fn field_shell(input: Node) -> Node {
         .kids(vec![label_line(), input, hint_line()])
 }
 
-// ---------------------------------------------------------------------------
-// uiText
-// ---------------------------------------------------------------------------
 
 fn ui_text() {
     let mut d = Def::new().named(TEXT);
@@ -239,9 +148,6 @@ fn ui_text() {
                 .attr("spellcheck", "false")
                 .bind("placeholder", "placeholder")
                 .bind("value", "value")
-                // The HTML autofocus attribute only applies during initial
-                // insertion, which a diff-driven create cannot rely on — focus
-                // it explicitly on init instead.
                 .init("autofocus && $el.focus()")
                 .bind("aria-label", "label || placeholder")
                 .on("input", "commit($el, $event)")
@@ -259,9 +165,6 @@ fn ui_text() {
     mjs::component(TEXT, &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// uiArea — Enter stays a newline; ⌘/Ctrl+Enter submits
-// ---------------------------------------------------------------------------
 
 fn ui_area() {
     let mut d = Def::new().named(AREA);
@@ -281,7 +184,6 @@ fn ui_area() {
         ))
         .method("commit", commit())
         .method("press", |this, args| {
-            // write first, so a ⌘Enter never submits a stale value
             write_value(&this, &js::arg(&args, 0), &value_of(&js::arg(&args, 1)));
             emit_submit(&this);
             JsValue::UNDEFINED
@@ -289,9 +191,6 @@ fn ui_area() {
     mjs::component(AREA, &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// uiNumber — digits are the expensive kind of typing
-// ---------------------------------------------------------------------------
 
 fn ui_number() {
     let mut d = Def::new().named(NUMBER);
@@ -333,9 +232,6 @@ fn ui_number() {
     mjs::component(NUMBER, &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// uiDate — presets beat both the picker and typing YYYY-MM-DD
-// ---------------------------------------------------------------------------
 
 fn ui_date() {
     let mut d = Def::new().named(DATE);
@@ -356,14 +252,7 @@ fn ui_date() {
             ]),
         ])))
         .method("commit", commit())
-        // Presets are on unless the host switches them off. A valueless attribute
-        // parses to "" and `presets="false"` arrives as the *string* "false" —
-        // truthy in JS — so the spelling is coerced, not tested for truth. This
-        // used to be hand-rolled here; it is `js::flag`, the same coercion every
-        // other host-set boolean now goes through. (A doc comment cannot sit
-        // inside a call chain, hence //.)
         .method("presetsOn", |this, _args| {
-            // one coercion, shared with every other host-set boolean flag
             JsValue::from_bool(js::flag(&this, "presets", true))
         })
         .method("pick", |this, args| {
@@ -387,7 +276,6 @@ fn preset(caption: &str, kind: &str) -> Node {
         .child(lit(caption))
 }
 
-/// `YYYY-MM-DD`, n days out — the browser's clock, not a second calendar in Rust.
 fn iso_in_days(days: i64) -> String {
     let date_ctor = match js::get(&js::global(), "Date").dyn_into::<js_sys::Function>() {
         Ok(f) => f,
@@ -405,9 +293,6 @@ fn iso_in_days(days: i64) -> String {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// uiChoice — a segmented control; one click picks a value
-// ---------------------------------------------------------------------------
 
 fn ui_choice() {
     let mut d = Def::new().named(CHOICE);
@@ -415,9 +300,6 @@ fn ui_choice() {
     d.prop_str("options", "")
         .prop_str("labels", "")
         .prop_str("icons", "")
-        // `tones` is positional against `options`, like `labels` and `icons`; a
-        // tone name is one of the badge tones (ok | busy | warn | err | info)
-        // so the same value reads the same colour here and in a `ui-badge`.
         .prop_str("tones", "")
         .getter("items", |this, _args| {
             let list: Vec<String> = js::get_str(&this, "options")
@@ -453,7 +335,6 @@ fn ui_choice() {
                     let o = js::new_object();
                     js::set(&o, "value", &value);
                     js::set_str(&o, "text", &text);
-                    // `icons` is positional against `options`, like `labels`
                     if let Some(icon) = icons.get(i as usize) {
                         js::set_str(&o, "icon", icon);
                     }
@@ -476,15 +357,6 @@ fn ui_choice() {
                 .on("keydown.up", "move($el, -1)")
                 .on("keydown.right", "move($el, 1)")
                 .on("keydown.down", "move($el, 1)")
-                // deliberately no `wheel` handler: hovering a control should
-                // never change its value — the gesture is page scroll, and an
-                // accidental spin silently rewrites a field the user meant to
-                // read. Keys are opt-in (the group takes focus on click), so
-                // they are the safe fast path.
-                // one tooltip anchor per option: the button is its light-DOM
-                // slot child, so the bubble positions off that button — and when
-                // the option shows an icon instead of a word, the tooltip is
-                // what carries the text
                 .child(
                     m("span")
                         .widget(crate::ui_tooltip::NAME)
@@ -510,10 +382,6 @@ fn ui_choice() {
                         ),
                 ),
         ))
-        // A tooltip is only useful when it says something the control does not
-        // already show: with icons replacing the words, hand the word to the
-        // bubble; in text mode there is nothing to add. (A doc comment cannot
-        // appear inside a call chain — rustc reads it as an expression.)
         .method("tip", |this, args| {
             let o = js::arg(&args, 0);
             let show = !js::get_str(&this, "icons").trim().is_empty();
@@ -552,9 +420,6 @@ fn array_of(list: &[String]) -> Array {
     a
 }
 
-// ---------------------------------------------------------------------------
-// uiChips — tokens instead of a comma-separated string
-// ---------------------------------------------------------------------------
 
 fn ui_chips() {
     let mut d = Def::new().named(CHIPS);
@@ -598,18 +463,6 @@ fn ui_chips() {
                     .on("keydown.enter.stop.prevent", "add($el)")
                     .on("keydown.space.stop.prevent", "add($el)")
                     .on("keydown.delete", "back($el)")
-                    // Commit what was typed when the box loses focus. Without this a
-                    // token lives only in `pending` until Enter or Space, so typing
-                    // `prtr` and clicking **add task** — the most natural thing in the
-                    // world — threw it away: a pointer press blurs the input first, but
-                    // nothing listened, and the store never saw the value. Silent data
-                    // loss on the happy path, and the field looked like it had accepted
-                    // the text because the text was still on screen.
-                    //
-                    // `change` as well as `focusout`: one fires when the value differs
-                    // from the one at focus time, the other always. `add` clears
-                    // `pending` before it checks, so a double commit is a no-op rather
-                    // than a duplicated chip.
                     .on("focusout", "add($el)")
                     .on("change", "add($el)"),
             ]),
@@ -651,7 +504,6 @@ fn ui_chips() {
             JsValue::UNDEFINED
         })
         .method("back", |this, args| {
-            // Backspace in an empty box pops the last chip
             if !js::get_str(&this, "pending").is_empty() {
                 return JsValue::UNDEFINED;
             }
@@ -661,8 +513,6 @@ fn ui_chips() {
             JsValue::UNDEFINED
         })
         .method("tap", |_this, args| {
-            // clicking anywhere in the box focuses the input, so it is always
-            // ready for the next token
             let el = js::arg(&args, 0);
             if let Some(input) = js::query_within(&el, "input.chip-in") {
                 js::call(&input, "focus", &[]);
@@ -672,9 +522,6 @@ fn ui_chips() {
     mjs::component(CHIPS, &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// uiToggle — one big honest target for a boolean
-// ---------------------------------------------------------------------------
 
 fn ui_toggle() {
     let mut d = Def::new().named(TOGGLE);
@@ -711,11 +558,6 @@ fn ui_toggle() {
     mjs::component(TOGGLE, &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// host-side sugar — so pages.rs reads like a form, not an attribute list
-//
-// `model_expr` is the store the field writes into, e.g. `"$store.draft"`.
-// ---------------------------------------------------------------------------
 
 fn widget(name: &str, kind: &str, model_expr: &str) -> Node {
     m("span")
@@ -730,7 +572,6 @@ pub fn text(name: &str, label: &str, model_expr: &str, placeholder: &str) -> Nod
         .attr("placeholder", placeholder)
 }
 
-/// The fast path: no label, autofocused, Enter submits via `submit_expr`.
 pub fn bar(name: &str, model_expr: &str, placeholder: &str, icon: &str, submit_expr: &str) -> Node {
     widget(name, TEXT, model_expr)
         .attr("placeholder", placeholder)
@@ -773,8 +614,6 @@ pub fn choice(name: &str, label: &str, model_expr: &str, options: &[&str]) -> No
         .attr("options", &options.join(","))
 }
 
-/// A segmented control whose options are phosphor icons, each explained by the
-/// shared [`ui-tooltip`](crate::ui_tooltip) on hover.
 pub fn choice_icons(
     name: &str,
     label: &str,
@@ -788,16 +627,6 @@ pub fn choice_icons(
         .attr("icons", &icons.join(","))
 }
 
-/// Give a segmented control per-option colour, using the badge tone names
-/// (`ok | busy | warn | err | info`). Positional against the `options` slice
-/// already passed to [`choice`]/[`choice_icons`].
-///
-/// ```ignore
-/// form::tinted(
-///     form::choice("priority", "priority", "$store.draft", PRIORITIES),
-///     PRIORITY_TONES,
-/// )
-/// ```
 pub fn tinted(node: Node, tones: &[&str]) -> Node {
     node.attr("tones", &tones.join(","))
 }
@@ -813,7 +642,6 @@ pub fn toggle(name: &str, label: &str, model_expr: &str) -> Node {
     widget(name, TOGGLE, model_expr).attr("label", label)
 }
 
-/// Keyboard hints, so the fast path is discoverable instead of folklore.
 pub fn keys(hints: &[(&str, &str)]) -> Node {
     m("span").class("kbd-hints").kids(
         hints

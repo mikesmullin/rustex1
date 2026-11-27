@@ -1,12 +1,3 @@
-//! The demo's own widgets — the ones that are about *this* app rather than
-//! reusable UI. Everything generic lives in `rustex1_kit::ui`.
-//!
-//! | name | what it is |
-//! |---|---|
-//! | `navBar` | brand + router nav + the live HMR badge |
-//! | `counterCard` | the store-survives-a-swap demo |
-//! | `hintStrip` | the "what just happened" list, fed by `demo::HINTS` |
-
 use js_sys::{Array, Object};
 use wasm_bindgen::prelude::*;
 
@@ -16,7 +7,6 @@ use rustex1_kit::mjs::{self, Def};
 
 use crate::demo;
 
-/// Kit widgets + app widgets.
 pub const COUNT: usize = rustex1_kit::ui::COUNT + 3;
 
 pub fn register() {
@@ -26,11 +16,7 @@ pub fn register() {
     js::log(&format!("[rustex1] registered {} components", COUNT));
 }
 
-// ---------------------------------------------------------------------------
 
-/// Router-driven nav. Href strings are baked from `Router.href()` at boot, so
-/// path mode and a hard refresh agree; the active state is a method so it stays
-/// correct as you navigate.
 fn nav_bar() {
     let mut d = Def::new().named("navBar");
     let links = [
@@ -83,7 +69,6 @@ fn nav_bar() {
     mjs::component("navBar", &d.finish());
 }
 
-/// Reads and writes `$store.counter` — the value that has to survive a rebuild.
 fn counter_card() {
     let mut d = Def::new().named("counterCard");
     d.prop_str("label", "store counter")
@@ -124,7 +109,6 @@ fn counter_card() {
     mjs::component("counterCard", &d.finish());
 }
 
-/// The "try editing this" strip, fed by `demo::HINTS`.
 fn hint_strip() {
     let mut d = Def::new().named("hintStrip");
     let hints = Array::new();

@@ -1,21 +1,15 @@
-//! Shells out to `cargo` (and the version-pinned `wasm-bindgen` CLI) to rebuild
-//! either half of the app, then tells every connected browser what changed.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
 use crate::state::{log, Activity, BuildRecord, State, Target};
 
-/// Serialises builds: the watcher thread and `POST /api/rebuild` must not run
-/// two `cargo` invocations over the same target dir at once.
 static BUILD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub struct Outcome {
     pub ok: bool,
     pub ms: u128,
     pub error: Option<String>,
-    /// Server-relative URLs that changed on disk, e.g. `/pkg/tasks1_app.js`.
     pub changed: Vec<String>,
 }
 
@@ -30,7 +24,6 @@ fn run(program: &str, args: &[&str], cwd: &Path) -> Result<String, String> {
     let mut cmd = Command::new(program);
     cmd.current_dir(cwd)
         .args(args)
-        // A `cargo run` parent exports these; they mislead the nested build.
         .env_remove("CARGO_MANIFEST_DIR")
         .env_remove("CARGO_PRIMARY_PACKAGE")
         .env_remove("CARGO_ENCODED_RUSTFLAGS")
@@ -85,8 +78,6 @@ fn tail(s: String, max: usize) -> String {
     format!("…(truncated)\n{}", &s[start..]).trim().to_string()
 }
 
-/// Locate the wasm-bindgen CLI: app `tools/`, then the kit's `tools/` (a
-/// submodule checkout), then `$RUSTEX1_WASM_BINDGEN`, then `PATH`.
 fn wasm_bindgen_bin(state: &State) -> Result<PathBuf, String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     let root = &state.config.root;
@@ -114,29 +105,14 @@ fn wasm_bindgen_bin(state: &State) -> Result<PathBuf, String> {
             return Ok(p);
         }
     }
-    Ok(PathBuf::from("wasm-bindgen")) // last resort: PATH
+    Ok(PathBuf::from("wasm-bindgen"))
 }
 
-/// The URLs the browser must reload after a wasm rebuild.
 pub fn wasm_urls(state: &State) -> Vec<String> {
     let (js, wasm) = state.config.pkg_urls();
     vec![js, wasm]
 }
 
-/// Is the built artefact older than any wasm-side source? Catches edits made while
-/// the server was down — most often during its own restart.
-///
-/// Two corrections to the original, both earned by a production boot:
-///
-/// 1. The artefact was looked up as `root + "/pkg/…"`, but `/pkg/…` is a **URL**,
-///    not a path — the file lives in the app's pkg dir (first static root + `pkg`,
-///    i.e. `web/pkg/…`). The lookup therefore always failed, `built` was always
-///    `None`, and every process start declared the wasm stale.
-/// 2. `(None, _) => true` fired even with **no sources at all**. A production image
-///    deliberately ships `web/pkg` and no `app/` tree, so it rebuilt at startup
-///    into a toolchain it does not have: `build wasm #1 ← startup` … `FAILED in
-///    0 ms` on every boot. Nothing can be out of date if there is nothing to
-///    compare against, so a source-less tree is now never stale.
 pub fn wasm_is_stale(state: &State) -> bool {
     if no_build() {
         return false;
@@ -154,18 +130,11 @@ pub fn wasm_is_stale(state: &State) -> bool {
         .max();
     match (built, newest) {
         (Some(b), Some(n)) => n > b,
-        // Sources but no artefact: a genuine first build.
         (None, Some(_)) => true,
-        // Nothing to compare against: a prebuilt image, or a tree with no wasm crate.
         (_, None) => false,
     }
 }
 
-/// `RUSTEX1_NO_BUILD=1` — serve what is on disk and never shell out to cargo.
-///
-/// For a container that ships the built `web/pkg` and no toolchain. It also gates an
-/// explicit `--rebuild`, because in such an image a forced build is a guaranteed
-/// failed build line rather than an instruction anyone can satisfy.
 pub fn no_build() -> bool {
     match std::env::var("RUSTEX1_NO_BUILD") {
         Ok(v) => !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"),
@@ -207,11 +176,6 @@ fn newest_source(dir: &Path, exts: &[&str]) -> Option<std::time::SystemTime> {
     newest
 }
 
-/// Rebuild the Rust → wasm frontend and hot-swap it in every connected browser.
-///
-/// `RUSTEX1_NO_BUILD` short-circuits here as well as at the startup decision, so a
-/// file-watch event or a stray `POST /api/rebuild` in a source-less image reports a
-/// refusal instead of inventing a build that cannot run.
 pub fn rebuild_wasm(state: &State, trigger: &[String]) -> Outcome {
     if no_build() {
         log(
@@ -282,7 +246,6 @@ pub fn rebuild_wasm(state: &State, trigger: &[String]) -> Outcome {
     finish(state, seq, "wasm", trigger, started, result)
 }
 
-/// Rebuild the backend binary. The caller restarts the process on success.
 pub fn rebuild_server(state: &State, trigger: &[String]) -> Outcome {
     let _guard = BUILD_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let started = Instant::now();
@@ -338,7 +301,6 @@ fn finish(
                 "target": target, "ms": ms, "changed": changed,
             }));
             for path in &changed {
-                // The message m-js's hot client actually acts on.
                 state.broadcast(serde_json::json!({ "type": "change", "path": path }));
             }
             log("build", &format!("{target} #{seq} ok in {ms} ms"));
@@ -376,7 +338,6 @@ fn finish(
     }
 }
 
-/// Hand the process over to the freshly built binary, keeping the port.
 pub fn restart(state: &State) {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
@@ -385,8 +346,6 @@ pub fn restart(state: &State) {
             return;
         }
     };
-    // Linux reports an unlinked executable as `<path> (deleted)` after
-    // cargo replaces it. Restart the new binary at the original path.
     let exe = if !exe.exists() {
         exe.to_str().and_then(|path| path.strip_suffix(" (deleted)"))
             .map(std::path::PathBuf::from)

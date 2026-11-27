@@ -1,14 +1,8 @@
 #!/usr/bin/env bash
-# rustex1 dev server — Rust backend, Rust→wasm frontend, m-js hot reload.
-#
-#   ./dev.sh              build if needed, serve on :3001
-#   ./dev.sh 4000         serve on another port
-#   ./dev.sh --rebuild    force a fresh wasm build on start
-#
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PORT=""           # empty → whatever rustex1.json says
+PORT=""
 EXTRA=""
 for arg in "$@"; do
   case "$arg" in
@@ -17,7 +11,6 @@ for arg in "$@"; do
   esac
 done
 
-# The wasm-bindgen CLI is pinned to match the crate version and lives in tools/.
 if ! ls tools/*/wasm-bindgen >/dev/null 2>&1; then
   echo "rustex1: installing wasm-bindgen CLI into tools/"
   mkdir -p tools

@@ -1,10 +1,3 @@
-/* rustex1 kit skin — shipped by the kit, served at /kit.css.
-   An app links this first, then its own /styles.css, so anything here can be
-   overridden without forking it. Widget class names are the contract with the
-   templates in kit/src/ui.rs. */
-
-/* The phosphor webfont lives in the kit too; relative URLs resolve against
-   this file's own directory (/vendor/phosphor/*). */
 @import url("./vendor/phosphor/phosphor.css");
 
 :root {
@@ -23,8 +16,7 @@
   --warn: #f2c14e;
   --err: #ff6b6b;
   --info: #9b8cff;
-  /* every form control resolves to this one height, so a row of mixed widgets
-     (segmented, text, stepper, chips) stops on the same line */
+
   --ctl-h: 30px;
   --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
@@ -49,7 +41,7 @@ button { font: inherit; color: inherit; }
 .tiny { font-size: 11px; }
 .grow { flex: 1 1 auto; }
 
-/* ---------------------------------------------------------------- splash */
+
 
 .splash {
   display: grid;
@@ -69,7 +61,7 @@ button { font: inherit; color: inherit; }
 }
 @keyframes spin { to { transform: rotate(1turn); } }
 
-/* ----------------------------------------------------------------- chrome */
+
 
 .shell { display: block; }
 
@@ -140,7 +132,7 @@ button { font: inherit; color: inherit; }
 
 .foot { padding: 22px; text-align: center; border-top: 1px solid var(--line); }
 
-/* ---------------------------------------------------------------- badges */
+
 
 .badge {
   display: inline-flex; align-items: center; gap: 6px;
@@ -167,7 +159,7 @@ button { font: inherit; color: inherit; }
 }
 @keyframes pulse { 0%,100% { opacity: 0.25; transform: scale(0.8);} 50% { opacity: 1; transform: scale(1.15);} }
 
-/* ---------------------------------------------------------------- buttons */
+
 
 .btn {
   display: inline-flex; align-items: center; gap: 7px;
@@ -191,7 +183,7 @@ button { font: inherit; color: inherit; }
 .btn.ghost { background: transparent; }
 .btn.tiny { padding: 3px 8px; font-size: 11px; border-radius: 7px; }
 
-/* ------------------------------------------------------------------ stats */
+
 
 .stat {
   border: 1px solid var(--line);
@@ -213,7 +205,7 @@ button { font: inherit; color: inherit; }
 .stat.ok .stat-value { color: var(--ok); }
 .stat.busy .stat-value { color: var(--busy); }
 
-/* ------------------------------------------------------------------ gauge */
+
 
 .gauge { margin-top: 6px; }
 .gauge-head { display: flex; justify-content: space-between; font: 11px/1 var(--mono); color: var(--muted); margin-bottom: 6px; }
@@ -225,7 +217,7 @@ button { font: inherit; color: inherit; }
 .gauge-budget { fill: #33455c; }
 .gauge-caption { font: 11px/1.5 var(--mono); color: #5f7288; margin-top: 6px; }
 
-/* ---------------------------------------------------------------- counter */
+
 
 .counter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .counter-value {
@@ -236,7 +228,7 @@ button { font: inherit; color: inherit; }
   text-align: right;
 }
 
-/* ----------------------------------------------------------------- toasts */
+
 
 .toasts { display: grid; gap: 6px; }
 .toast {
@@ -260,7 +252,7 @@ button { font: inherit; color: inherit; }
 }
 .toast-x:hover { color: var(--err); }
 
-/* -------------------------------------------------------------- build log */
+
 
 .feed-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-family: var(--mono); font-size: 11.5px; }
 .feed-list li {
@@ -292,7 +284,7 @@ button { font: inherit; color: inherit; }
   overflow: auto;
 }
 
-/* ------------------------------------------------------------------ hints */
+
 
 .hints { border: 1px dashed var(--line-2); border-radius: 12px; padding: 12px 16px; background: #0d141d; }
 .hints-title { display: flex; gap: 8px; align-items: center; font-weight: 600; color: #c8d8e8; margin-bottom: 8px; }
@@ -300,7 +292,7 @@ button { font: inherit; color: inherit; }
 .hints-list { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 .hints-list code { color: #9fc2e6; }
 
-/* ------------------------------------------------------------------- code */
+
 
 .src {
   background: #0b1219;
@@ -325,7 +317,7 @@ button { font: inherit; color: inherit; }
   white-space: pre-wrap;
 }
 
-/* ---------------------------------------------------------------- overlays */
+
 
 #hmr-overlay {
   position: fixed;
@@ -375,28 +367,17 @@ button { font: inherit; color: inherit; }
   .feed-list li { grid-template-columns: 40px 56px 56px 1fr auto; }
 }
 
-/* ==========================================================================
-   form field widgets — kit/src/ui_form.rs
-   Field chrome lives with the widget, not with the app: an app that drops in
-   form::text / form::choice / form::chips gets this styling for free.
-   ========================================================================== */
+
 
 .field {
   display: grid;
   gap: 3px;
   min-width: 0;
-  /* align-content has to be pinned or the grid eats you alive: the outer panel
-     grid stretches a field to its row height (whatever the tallest sibling
-     needs — a DUE field with a preset strip is ~82px), and the default
-     `align-content: normal` == `stretch` hands that slack back to *every* auto
-     row here. A 15.8px label grows to 32 and a 30px control to 46, so status,
-     priority, worker and weight all look fatter than the chips under them for
-     no reason anyone can see. `start` keeps slack where it belongs: below the
-     field, in the empty half of the cell. */
+
   align-content: start;
 }
 
-/* opt-in (wide="") for fields whose content is intrinsically wide */
+
 .field.wide { grid-column: span 2; }
 
 .field.bare { gap: 0; flex: 1 1 auto; }
@@ -435,10 +416,7 @@ textarea { font-family: var(--mono); font-size: 12px; resize: vertical; }
 input[type="date"] {
   font-family: var(--mono);
   color-scheme: dark;
-  /* an empty date input carries an intrinsic min-height (~31.5px) from the
-     calendar-picker glyph, which outranks --ctl-h and leaves this control
-     1.5px proud of the segmented/text/stepper beside it; height, not
-     min-height, is what wins */
+
   height: var(--ctl-h);
 }
 select { appearance: none; cursor: pointer; }
@@ -455,7 +433,7 @@ input[type="number"] { -moz-appearance: textfield; }
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
-/* stepper --------------------------------------------------------------- */
+
 .stepper { display: flex; align-items: stretch; gap: 0; }
 .stepper input {
   border-radius: 0;
@@ -478,13 +456,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .stepper .step:hover { color: var(--accent-2); background: #1a2733; }
 .stepper:focus-within .step { border-color: var(--accent); }
 
-/* segmented control ------------------------------------------------------
-   The group is a *grid cell*, so it must both shrink to fit and stretch to
-   fill: inline-flex + intrinsic-width children did neither — long labels
-   (status) overflowed into the neighbouring column while short ones
-   (priority A–D) left the right third of the group empty.
-   `display:flex; width:100%` fills the cell, `flex:1 1 0` shares it equally,
-   and `min-width:0` + ellipsis lets a label clip instead of colliding. */
+
 .segmented {
   display: flex;
   width: 100%;
@@ -497,15 +469,11 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .segmented:focus { outline: none; border-color: var(--accent); }
 .seg {
-  /* fixed content box so an icon row and a text row are the same height —
-     a 15px glyph and a 12px/1.4 word otherwise differ by ~2px and the two
-     groups in a row visibly stop short of each other */
+
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 26 + the group's 2px padding ×2 + 1px border ×2 = 32… target 30 to match an
-     input (--ctl-h, 30px border-box), so a row of mixed controls has its
-     bottom edges on one line */
+
   min-height: 24px;
   box-sizing: border-box;
   flex: 1 1 0;
@@ -514,8 +482,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   border: 0;
   border-radius: 8px;
   background: transparent;
-  /* --seg is set by the `.t-*` rules below; untoned groups fall back to the
-     muted text colour and look exactly as they did before */
+
   color: color-mix(in srgb, var(--seg, var(--muted)) 55%, var(--muted));
   font: 600 12px/1 var(--sans);
   cursor: pointer;
@@ -525,13 +492,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   transition: background 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
-/* per-option colour identity -----------------------------------------------
-   `tones` (positional, kit/src/ui_form.rs) puts a badge tone on an option so a
-   value is recognisable at a glance — and reads the same here as it does in a
-   `ui-badge`, because both take the same five tone names. One hue, three
-   strengths: dimmed text at rest, full colour on hover, a tinted plate plus an
-   inset ring when selected. The plain values are the fallback for engines
-   without color-mix(); the mixed ones win where supported. */
+
 .seg.t-ok   { --seg: var(--ok); }
 .seg.t-busy { --seg: var(--busy); }
 .seg.t-warn { --seg: var(--warn); }
@@ -552,7 +513,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--seg, var(--accent)) 48%, transparent);
 }
 
-/* date + presets -------------------------------------------------------- */
+
 .daterow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .daterow input { flex: 0 0 auto; }
 .presets { display: inline-flex; gap: 4px; }
@@ -567,7 +528,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 }
 .preset:hover { color: var(--accent-2); border-color: var(--accent); border-style: solid; }
 
-/* chips ------------------------------------------------------------------ */
+
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -580,9 +541,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   background: #0e1720;
   cursor: text;
 }
-/* the add-box inside a chips field is chrome, not another control: left at the
-   global min-height it sets a 36px floor (28 + 4px padding ×2) that pushes the
-   whole field past --ctl-h, and the row stops matching its neighbours */
+
 .chips .chip-in {
   min-height: 0;
   height: 22px;
@@ -623,7 +582,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   padding: 3px 2px !important;
 }
 
-/* toggle ---------------------------------------------------------------- */
+
 .field.toggle { grid-auto-flow: column; justify-content: start; align-items: center; gap: 8px; }
 .switch {
   position: relative;
@@ -651,7 +610,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
 .switch.on .knob { transform: translateX(17px); background: var(--accent); }
 .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* keyboard hints -------------------------------------------------------- */
+
 .kbd-hints { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; }
 .kbd { display: inline-flex; align-items: center; gap: 5px; font: 11px/1.6 var(--mono); color: #61748a; }
 .kbd kbd {
@@ -664,20 +623,14 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   font: inherit;
 }
 
-/* ==========================================================================
-   ui-tooltip — ported from psicom-c-ui/ui.css (the canonical custom m-js
-   tooltip). Keep these rules in sync with kit/src/ui_tooltip.rs, which does the
-   measuring: the bubble is position:fixed with JS-computed coords so it can
-   escape overflow-clipped ancestors, and it is hidden with visibility/opacity
-   (NOT display:none) so it still has a box to measure before it appears.
-   ========================================================================== */
+
 .ui-tt-anchor {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   line-height: 0;
-  /* no overflow:hidden — that would clip the chat-bubble tail (::after) */
+
 }
 
 .ui-tooltip {
@@ -693,7 +646,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   font: 12px/1 var(--sans);
   color: rgba(255, 255, 255, 0.85);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
-  /* long labels wrap at max-width and _place() measures the wrapped box */
+
   max-width: 200px;
   white-space: normal;
   visibility: hidden;
@@ -702,7 +655,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   overflow: visible;
 }
 
-/* chat-bubble tail: clip-path triangle, ::before = border, ::after = fill */
+
 .ui-tooltip::before,
 .ui-tooltip::after {
   content: "";
@@ -721,27 +674,22 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   background: rgba(10, 20, 35, 0.92);
   z-index: 1;
 }
-/* The tail must start at the bubble's own edge (top:100%) and be tall enough to
-   cross the 9px GAP — a `calc(100% + 8px)` offset (a leftover from the retired
-   absolute-positioning scheme, where 8px *was* the bubble-to-anchor offset) puts
-   the pip on the anchor and leaves a visible void under the bubble.
-   --tt-tail-x is written by ui_tooltip.rs so the pip still points at the anchor
-   centre when the bubble has been clamped to the viewport edge. */
+
 .ui-tt-top::before,
 .ui-tt-top::after {
   top: 100%;
   bottom: auto;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
-/* "^" hanging above the bubble when it flipped below */
+
 .ui-tt-bottom::before,
 .ui-tt-bottom::after {
   bottom: 100%;
   top: auto;
   clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
-.ui-tooltip::before { height: 9px; }   /* border layer spans the whole gap */
-.ui-tooltip::after  { height: 8px; }   /* fill layer, 1px inset */
+.ui-tooltip::before { height: 9px; }
+.ui-tooltip::after  { height: 8px; }
 
 .ui-tt-label {
   line-height: 1.35;
@@ -751,8 +699,7 @@ input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; marg
   white-space: pre-line;
 }
 
-/* the segmented control's options are each a tooltip anchor, so the anchor —
-   not the button — is the flex item that shares the group's width */
+
 .segmented .ui-tt-anchor {
   flex: 1 1 0;
   min-width: 0;

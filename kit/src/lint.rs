@@ -1,24 +1,3 @@
-//! Template linter — kills the *other* silent failure mode.
-//!
-//! `h.rs` makes mis-closed tags unrepresentable. This covers what markup
-//! discipline cannot: an expression or a name inside a directive that is simply
-//! wrong. m-js compiles every `x-text` / `@click` / `:class` with
-//! `new Function('$scope','$magics', 'with($magics){with($scope){return (EXPR)}}'`)
-//! and **swallows both failure paths**:
-//!
-//! ```text
-//!   x-text="$store.sesion.count"     → compiles, throws at eval, returns undefined → blank
-//!   x-text="count +"                 → new Function throws, cached as null       → blank
-//!   x-component="uiButon"            → console.warn at render                     → nothing
-//!   x-for="items"                    → parseForExpression returns null            → no rows
-//! ```
-//!
-//! So at boot we walk the recorded `m()` trees (structure, not markup — no
-//! re-parsing) and check every directive: known name, compiles, `$store.<name>`
-//! registered, `x-component` registered, `x-for` shaped right. Findings go to
-//! the console, into `$store.session.lint*`, and into the same red overlay the
-//! compile errors use.
-
 use wasm_bindgen::prelude::*;
 
 use crate::h;
@@ -44,7 +23,6 @@ impl Issue {
     }
 }
 
-/// Directive grammar m-js understands (x- and m- prefixes).
 const DIRECTIVES: &[&str] = &[
     "data",
     "init",
@@ -65,7 +43,6 @@ const DIRECTIVES: &[&str] = &[
     "component",
 ];
 
-/// Directives whose value is a *statement* rather than an expression.
 const ACTIONS: &[&str] = &["on", "init", "effect"];
 
 fn directive_of(name: &str) -> Option<&str> {
@@ -88,7 +65,6 @@ fn is_expression_attr(name: &str) -> bool {
     name.starts_with(':')
 }
 
-// ---------------------------------------------------------------------------
 
 pub fn check_all() -> Vec<Issue> {
     let mut out = Vec::new();
@@ -102,8 +78,6 @@ pub fn check_all() -> Vec<Issue> {
             for (name, value) in node.attrs() {
                 check_attr(&rec.source, tag, name, value, &mut out);
             }
-            // A `:key` without an `x-for` is silently meaningless: static
-            // siblings are keyed positionally by the diff.
             if node.attrs().iter().any(|(k, _)| k == ":key")
                 && !node.attrs().iter().any(|(k, _)| k == "x-for" || k == "m-for")
             {
@@ -122,7 +96,6 @@ pub fn check_all() -> Vec<Issue> {
 }
 
 fn check_attr(source: &str, tag: &str, name: &str, value: &str, out: &mut Vec<Issue>) {
-    // 1 · unknown directive spelling
     if let Some(d) = directive_of(name) {
         if !DIRECTIVES.contains(&d) {
             out.push(Issue {
@@ -156,7 +129,6 @@ fn check_attr(source: &str, tag: &str, name: &str, value: &str, out: &mut Vec<Is
         return;
     }
 
-    // 2 · empty directive
     if value.trim().is_empty() {
         out.push(Issue {
             source: source.to_string(),
@@ -168,7 +140,6 @@ fn check_attr(source: &str, tag: &str, name: &str, value: &str, out: &mut Vec<Is
         return;
     }
 
-    // 3 · store names must exist
     for store in stores_referenced(value) {
         if !mjs::has_store(&store) {
             out.push(Issue {
@@ -183,7 +154,6 @@ fn check_attr(source: &str, tag: &str, name: &str, value: &str, out: &mut Vec<Is
         }
     }
 
-    // 4 · it has to compile
     let action = directive_of(name)
         .map(|d| ACTIONS.contains(&d))
         .unwrap_or(name.starts_with('@'));
@@ -198,7 +168,6 @@ fn check_attr(source: &str, tag: &str, name: &str, value: &str, out: &mut Vec<Is
     }
 }
 
-/// `x-for` accepts `item in list`, `(item, i) in list`, `[a, b] in list`, …
 fn check_for(source: &str, tag: &str, value: &str, out: &mut Vec<Issue>) {
     let v = value.trim();
     let has_in = split_top_level(v, " in ").is_some() || split_top_level(v, " of ").is_some();
@@ -238,7 +207,6 @@ fn check_for(source: &str, tag: &str, value: &str, out: &mut Vec<Issue>) {
     }
 }
 
-/// Split on `sep` but only when outside (), [], {}, quotes.
 fn split_top_level<'a>(s: &'a str, sep: &str) -> Option<(&'a str, &'a str)> {
     let bytes = s.as_bytes();
     let needle = sep.as_bytes();
@@ -270,7 +238,6 @@ fn split_top_level<'a>(s: &'a str, sep: &str) -> Option<(&'a str, &'a str)> {
     None
 }
 
-/// Every `$store.<name>` referenced in an expression.
 fn stores_referenced(expr: &str) -> Vec<String> {
     let mut found = Vec::new();
     let bytes = expr.as_bytes();
@@ -295,7 +262,6 @@ fn stores_referenced(expr: &str) -> Vec<String> {
     found
 }
 
-/// Compile the way m-js compiles — and return the message it would swallow.
 fn compile_error(expr: &str, action: bool) -> Option<String> {
     let body = if action {
         format!("with ($magics) {{ with ($scope) {{ {expr} }} }}")
@@ -316,23 +282,18 @@ fn compile_error(expr: &str, action: bool) -> Option<String> {
     }
 }
 
-// ---------------------------------------------------------------------------
 
 thread_local! {
     static LAST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// How many findings the previous [`run`] produced.
 pub fn last_count() -> usize {
     LAST.with(|c| c.get())
 }
 
-/// Run the checks, report them everywhere a developer will look.
 pub fn run() -> Vec<Issue> {
     let issues = check_all();
 
-    // Prove the checker is not vacuous: a synthetic tree containing every
-    // defect kind must produce every rule.
     let (fired, missed) = self_test();
 
     if issues.is_empty() {
@@ -393,19 +354,17 @@ const RULES: &[&str] = &[
     "empty",
 ];
 
-/// A tree containing exactly one defect per rule. If any rule does not fire,
-/// the linter is lying to us.
 fn self_test() -> (Vec<String>, Vec<String>) {
     use crate::h::m;
 
     let probe = m("div")
-        .attr("x-tex", "label") // unknown directive
-        .text("count +") // syntax error
-        .inner_html("$store.nope.field") // unregistered store
-        .attr("x-component", "nopeNotAWidget") // unregistered widget
-        .for_each("items") // malformed x-for
-        .effect("") // empty value
-        .child(m("span").key("k")); // :key with no x-for
+        .attr("x-tex", "label")
+        .text("count +")
+        .inner_html("$store.nope.field")
+        .attr("x-component", "nopeNotAWidget")
+        .for_each("items")
+        .effect("")
+        .child(m("span").key("k"));
 
     let mut issues = Vec::new();
     probe.walk(&mut |node, _depth| {

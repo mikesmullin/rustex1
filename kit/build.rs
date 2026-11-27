@@ -1,6 +1,3 @@
-//! Bakes the compiler version and build stamp into the wasm binary so the page
-//! can prove *which* Rust build you are currently looking at.
-
 use std::process::Command;
 
 fn main() {

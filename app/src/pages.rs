@@ -1,6 +1,3 @@
-//! Routes. A page is an `m()` tree handed to `Def::tree`, registered with
-//! `Router.register(uri, title, fn(params))`.
-
 use wasm_bindgen::prelude::*;
 
 use rustex1_kit as kit;
@@ -21,7 +18,6 @@ pub fn register() {
     });
 }
 
-/// A titled card — the page-level building block.
 fn card(icon: &str, title: &str, body: Vec<Node>) -> Node {
     m("article")
         .class("card")
@@ -35,9 +31,6 @@ fn snippet(src: &str) -> Node {
     m("pre").class("src").child(lit(src))
 }
 
-// ---------------------------------------------------------------------------
-// Home
-// ---------------------------------------------------------------------------
 
 fn home() -> JsValue {
     let mut d = Def::new().named("route /");
@@ -48,7 +41,6 @@ fn home() -> JsValue {
         .tree(m("div").class("shell").kids(vec![
             Node::host("navBar", &[]),
             m("main").class("page").kids(vec![
-                // -- hero
                 m("section").class("hero").kids(vec![
                     m("h1").text("headline"),
                     m("p").class("sub").text("subhead"),
@@ -71,7 +63,6 @@ fn home() -> JsValue {
                             .bind("pulse", "$store.session.building"),
                     ]),
                 ]),
-                // -- pipeline
                 m("section").class("card").kids(vec![
                     m("div").class("card-title").kids(vec![
                         Node::icon("flow-arrow"),
@@ -131,13 +122,11 @@ fn home() -> JsValue {
                         .class("errbox")
                         .show("$store.session.error")
                         .text("$store.session.error"),
-                    // template lint findings (see lint.rs)
                     m("pre")
                         .class("errbox")
                         .show("$store.session.lintCount > 0")
                         .text("$store.session.lintText"),
                 ]),
-                // -- state that survives
                 Node::host("counterCard", &[]),
                 m("div").class("grid two").kids(vec![
                     Node::host("buildFeed", &[]),
@@ -173,9 +162,6 @@ fn home() -> JsValue {
     d.finish()
 }
 
-// ---------------------------------------------------------------------------
-// Storybook — every component in the catalog, rendered from Rust
-// ---------------------------------------------------------------------------
 
 fn storybook() -> JsValue {
     let mut d = Def::new().named("route /storybook");
@@ -375,9 +361,6 @@ fn clear_toasts() {
     js::call(&t, "clear", &[]);
 }
 
-// ---------------------------------------------------------------------------
-// Protocol — the wire format, self-documented
-// ---------------------------------------------------------------------------
 
 fn protocol() -> JsValue {
     let mut d = Def::new().named("route /protocol");
@@ -473,7 +456,6 @@ fn protocol() -> JsValue {
     d.finish()
 }
 
-/// A row of the behaviour table: `<code>key</code> | description nodes`.
 fn kv(key: &str, detail: Vec<Node>) -> Node {
     m("tr").kids(vec![m("td").child(code(key)), m("td").kids(detail)])
 }
@@ -482,7 +464,6 @@ fn code(text: &str) -> Node {
     m("code").child(lit(text))
 }
 
-// ---------------------------------------------------------------------------
 
 fn counter_route(params: JsValue) -> JsValue {
     let mut d = Def::new().named("route /counter/:n");

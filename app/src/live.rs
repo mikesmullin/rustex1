@@ -1,14 +1,3 @@
-//! The fast half of the demo UI, in the shape m-js wants fast UIs shaped.
-//!
-//! Per frame this module writes **exactly one DOM attribute** — the `width` of
-//! the gauge fill rect — through a cached element handle. Everything structural
-//! (the `%` label, toasts, panel content) stays in the virtual DOM at a human
-//! frequency, via store writes.
-//!
-//! Both loops are owned by `rustex1_kit::lifecycle`: each tick compares the boot
-//! token on `window` before re-arming, so a superseded wasm instance stops
-//! animating instead of fighting the new one for the same node.
-
 use std::cell::{Cell, RefCell};
 
 use wasm_bindgen::prelude::*;
@@ -21,7 +10,6 @@ const GAUGE_SELECTOR: &str = "[data-gauge=\"pipeline\"]";
 thread_local! {
     static GAUGE: RefCell<Option<JsValue>> = const { RefCell::new(None) };
     static GAUGE_TOKEN: RefCell<String> = const { RefCell::new(String::new()) };
-    /// 0..1 injected by a rebuild, decays every frame.
     static BURST: Cell<f64> = const { Cell::new(0.0) };
     static LAST_PULSE: Cell<f64> = const { Cell::new(-1.0) };
 }
@@ -31,7 +19,6 @@ pub fn spawn(_rt: &mut Runtime) {
     meters_label();
 }
 
-/// `0..1` — a smooth two-tone signal plus a burst whenever the server rebuilt.
 fn signal(t: f64) -> f64 {
     let base =
         0.46 + 0.22 * (t * 1.1).sin() + 0.11 * (t * 2.7 + 1.3).sin() + 0.05 * (t * 6.1 + 0.4).sin();
@@ -46,7 +33,6 @@ fn gauge_element() -> Option<JsValue> {
     if cached_ok {
         return GAUGE.with(|g| g.borrow().clone());
     }
-    // New boot → the tree was re-rendered; look the node up once and cache it.
     let found = js::query(GAUGE_SELECTOR);
     GAUGE.with(|g| *g.borrow_mut() = found.clone());
     GAUGE_TOKEN.with(|t| *t.borrow_mut() = token);
@@ -60,14 +46,11 @@ fn frame_loop() {
         BURST.with(|b| b.set((b.get() - 0.012).max(0.0)));
 
         if let Some(el) = gauge_element() {
-            // one attribute, one write — no vdom involvement
             js::set_attr(&el, "width", &format!("{:.1}", load * GAUGE_W));
         }
     });
 }
 
-/// 5 Hz: the label the diff renders, and the pulse counter that ties the
-/// animation to real rebuilds (`hot.mjs` bumps `__HMR__.pulse` on each one).
 fn meters_label() {
     lifecycle::every(200.0, || {
         let stats = hooks::stats();
@@ -90,7 +73,6 @@ fn meters_label() {
     });
 }
 
-/// A rebuild happened: kick the gauge so the page visibly reacts.
 pub fn pulse() {
     BURST.with(|b| b.set(1.0));
 }

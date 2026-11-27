@@ -1,25 +1,3 @@
-//! The kit's widget catalog — reusable m-js components defined in Rust and
-//! registered on every boot, so an app gets a styled UI layer for free.
-//!
-//! | name | props |
-//! |---|---|
-//! | `uiBadge` | `tone, label, icon, pulse` |
-//! | `uiButton` | `label, variant, icon, disabled` |
-//! | `uiStat` | `label, value, hint, tone, icon` |
-//! | `gaugeBar` | `label, gauge, caption` |
-//! | `toastStack` | `empty` |
-//! | `pipelinePanel` | — (reads `$store.session`) |
-//! | `buildFeed` | `title` |
-//!
-//! Templates are `m()` trees, never markup strings. Usage from a page template:
-//!
-//! ```ignore
-//! Node::host("uiBadge", &[("tone", "ok"), ("label", "live"), ("icon", "check-circle")])
-//! ```
-//!
-//! To swap in your own version of any of these, register the same name in
-//! `App::register_components` — the app runs after the kit.
-
 use wasm_bindgen::prelude::*;
 
 use crate::h::{lit, m, Node};
@@ -38,13 +16,8 @@ pub fn register() {
     crate::ui_form::register();
 }
 
-/// How many widgets the kit provides (including the seven form fields) —
-/// apps print this in their footer.
 pub const COUNT: usize = 9 + crate::ui_form::COUNT;
 
-// ---------------------------------------------------------------------------
-// atoms
-// ---------------------------------------------------------------------------
 
 fn ui_badge() {
     let mut d = Def::new().named("uiBadge");
@@ -98,37 +71,18 @@ fn ui_stat() {
     mjs::component("uiStat", &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// the fast one
-// ---------------------------------------------------------------------------
 
-/// The frame-rate widget, built the way m-js wants fast things built: the
-/// structure is rendered once from a template, and the app's `requestAnimationFrame`
-/// loop writes **one attribute** — the fill rect's `width` — and nothing else.
-///
-/// `id` becomes `data-gauge="<id>"`, which is the handshake the app's frame loop
-/// queries on. Give each gauge its own id and register more than one:
-///
-/// ```ignore
-/// rt.component("cpuGauge", &rustex1_kit::ui::gauge_bar("cpu"));
-/// ```
 pub fn gauge_bar(id: &str) -> JsValue {
     let mut d = Def::new().named("gaugeBar");
     d.prop_str("label", "load")
         .prop_str("gauge", id)
         .prop_str("caption", "")
-        // The percentage label is app data, not widget data: bind it from the
-        // host (`Node::host("gaugeBar", …).bind("pct", "$store.meters.pctText")`)
-        // so the widget never reaches into an app store.
         .prop_str("pct", "—")
         .tree(m("div").class("gauge").kids(vec![
             m("div").class("gauge-head").kids(vec![
                 m("span").class("gauge-label").text("label"),
                 m("span").class("gauge-pct").text("pct"),
             ]),
-            // SVG through the serializer: the parser is the browser's, so foreign
-            // content (viewBox casing et al.) behaves exactly as in a literal
-            // template.
             m("svg")
                 .at(&[
                     ("class", "gauge-svg"),
@@ -170,19 +124,11 @@ pub fn gauge_bar(id: &str) -> JsValue {
     d.finish()
 }
 
-// ---------------------------------------------------------------------------
-// toasts
-// ---------------------------------------------------------------------------
 
 fn toast_stack() {
     let mut d = Def::new().named("toastStack");
     d.prop_str("empty", "no toasts")
         .tree(m("div").class("toasts").kids(vec![
-            // `&& empty`: a host that clears the label wants no empty state at
-            // all, not an empty paragraph. This matters most for a stack parked
-            // `position: fixed` in a corner, where "no toasts" would sit there
-            // permanently advertising that nothing happened — an empty-state
-            // string is opt-in, and the corner host opts out.
             m("p")
                 .class("muted")
                 .show("$store.toasts.items.length === 0 && empty")
@@ -204,9 +150,6 @@ fn toast_stack() {
     mjs::component("toastStack", &d.finish());
 }
 
-// ---------------------------------------------------------------------------
-// dev-server chrome: any app built on this stack gets the pipeline for free
-// ---------------------------------------------------------------------------
 
 fn pipeline_panel() {
     let mut d = Def::new().named("pipelinePanel");

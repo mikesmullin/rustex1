@@ -1,10 +1,3 @@
-//! The demo's own stores — the state a hot swap must not lose.
-//!
-//! Anything registered here lives on `window` (m-js's store bucket), so editing
-//! a `.rs` file merges new methods and **keeps the values**. Anything in a Rust
-//! thread-local instead would reset on every rebuild — which is exactly why the
-//! counter is a store and the gauge element cache is not.
-
 use wasm_bindgen::prelude::*;
 
 use rustex1_kit::js;
@@ -38,8 +31,6 @@ fn counter() {
     mjs::store("counter", &d.finish());
 }
 
-/// The gauge's numbers. The bar itself is driven by the frame loop in
-/// `live.rs` — this store is only the low-frequency label, which the diff owns.
 fn meters() {
     let mut d = Def::new();
     d.num("load", 0.0)
