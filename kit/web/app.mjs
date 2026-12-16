@@ -1,4 +1,5 @@
-import M, { Router } from 'https://mikesmullin.github.io/m-js/dist/m.min.js'
+// vendored copy of m-js (the Pages URL 404s); keep in sync with the dist build
+import M, { Router } from './vendor/m.min.js'
 import { config, overlay as setOverlay } from './hot.mjs'
 
 
