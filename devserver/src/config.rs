@@ -65,6 +65,15 @@ impl Config {
         ))
     }
 
+    /// Build a Config from an in-memory rustex1.json string (used by
+    /// single-binary deployments that embed the config instead of reading it
+    /// from a source tree on disk).
+    pub fn from_json_str(json: &str, root: &Path) -> Result<Config, String> {
+        let j: serde_json::Value =
+            serde_json::from_str(json).map_err(|e| format!("invalid rustex1.json: {e}"))?;
+        Ok(Config::from_json(root, &j))
+    }
+
     fn from_json(root: &Path, j: &serde_json::Value) -> Config {
         let s = |path: &[&str], default: &str| -> String {
             lookup(j, path)

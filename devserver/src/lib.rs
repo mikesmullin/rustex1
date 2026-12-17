@@ -86,6 +86,7 @@ pub struct Server {
     on_start: Option<Box<dyn FnOnce(Arc<State>) + Send + 'static>>,
     force_rebuild: bool,
     gate: Option<Arc<dyn Gate>>,
+    embedded: Vec<include_dir::Dir<'static>>,
 }
 
 impl Server {
@@ -99,7 +100,17 @@ impl Server {
             on_start: None,
             force_rebuild: false,
             gate: None,
+            embedded: Vec::new(),
         }
+    }
+
+    /// Register an embedded static root (single-binary / production mode).
+    /// Static files are served from this in-memory dir instead of disk, and
+    /// dev-only features (HMR websocket, source watching, rebuilds) are
+    /// disabled — there is no source tree to watch or build.
+    pub fn embedded_static(mut self, dir: include_dir::Dir<'static>) -> Self {
+        self.embedded.push(dir);
+        self
     }
 
     pub fn gate(mut self, gate: Arc<dyn Gate>) -> Self {
@@ -156,7 +167,11 @@ impl Server {
             .config
             .statics
             .iter()
-            .any(|root| root.join("index.html").is_file());
+            .any(|root| root.join("index.html").is_file())
+            || self
+                .embedded
+                .iter()
+                .any(|d| d.get_file("index.html").is_some());
         if !has_shell {
             eprintln!(
                 "rustex1: no index.html in any static root under {} — is this the app root?",
@@ -182,6 +197,7 @@ impl Server {
             on_start,
             force_rebuild,
             gate,
+            embedded,
         } = self;
         let app_ws: HashMap<String, Arc<WsRoute>> = ws
             .into_iter()
@@ -191,21 +207,25 @@ impl Server {
             })
             .collect();
 
-        let state = Arc::new(State::new(config, api));
+        let mut state = State::new(config, api);
+        state.embedded = embedded;
+        let state = Arc::new(state);
         if let Some(g) = gate {
             state.set_gate(g);
         }
-        state.add_ws(
-            "/__m_hmr",
-            Arc::new(WsRoute {
-                label: "hmr".to_string(),
-                hub: state.hub.clone(),
-                hello: Some(crate::hub::hmr_hello(&state.boot_id)),
-                on_message: None,
-                max_pending: 64,
-                max_age: None,
-            }),
-        );
+        if !state.production() {
+            state.add_ws(
+                "/__m_hmr",
+                Arc::new(WsRoute {
+                    label: "hmr".to_string(),
+                    hub: state.hub.clone(),
+                    hello: Some(crate::hub::hmr_hello(&state.boot_id)),
+                    on_message: None,
+                    max_pending: 64,
+                    max_age: None,
+                }),
+            );
+        }
         for (path, route) in app_ws {
             state.add_ws(&path, route);
         }
@@ -231,7 +251,12 @@ impl Server {
             log("boot", "restarted after a backend source change");
         }
 
-        if build::no_build() {
+        if state.production() {
+            log(
+                "build",
+                "embedded mode — serving static assets from the binary, never building",
+            );
+        } else if build::no_build() {
             log("build", "RUSTEX1_NO_BUILD set — serving web/pkg as shipped, never building");
         } else if force_rebuild || build::wasm_is_stale(&state) {
             build::rebuild_wasm(&state, &["startup".to_string()]);
@@ -239,7 +264,9 @@ impl Server {
             log("build", "reusing web/pkg/* (pass --rebuild to force)");
         }
 
-        watcher::spawn(Arc::clone(&state));
+        if !state.production() {
+            watcher::spawn(Arc::clone(&state));
+        }
         if let Some(f) = on_start {
             f(Arc::clone(&state));
         }

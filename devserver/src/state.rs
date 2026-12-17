@@ -58,6 +58,19 @@ pub struct State {
     pub gate: std::sync::OnceLock<Arc<dyn crate::Gate>>,
 
     pub json_only: Mutex<Vec<String>>,
+
+    /// Embedded static roots (single-binary / production mode). When
+    /// non-empty, static files are served from these in-memory dirs instead
+    /// of disk, and dev-only features (HMR websocket, source watching,
+    /// rebuilds) are disabled — there is no source tree to watch.
+    pub embedded: Vec<include_dir::Dir<'static>>,
+}
+
+impl State {
+    /// True when serving embedded static assets (production / single-binary).
+    pub fn production(&self) -> bool {
+        !self.embedded.is_empty()
+    }
 }
 
 pub fn pattern_match(pattern: &str, path: &str) -> bool {
@@ -107,6 +120,7 @@ impl State {
             raw: Mutex::new(Vec::new()),
             gate: std::sync::OnceLock::new(),
             json_only: Mutex::new(vec!["/api/*".to_string()]),
+            embedded: Vec::new(),
         }
     }
 

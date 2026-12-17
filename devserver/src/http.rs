@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -560,6 +560,7 @@ fn route(
                 200,
                 &serde_json::json!({
                     "app": state.config.name,
+                    "dev": !state.production(),
                     "pkgJs": js,
                     "pkgWasm": wasm,
                     "hmrPath": "/__m_hmr",
@@ -658,8 +659,11 @@ fn route(
     }
 
     match static_file(state, &req.path) {
-        Some((path, mime)) => {
-            let body = std::fs::read(&path)?;
+        Some((src, mime)) => {
+            let body: std::borrow::Cow<[u8]> = match src {
+                StaticSource::Disk(p) => std::fs::read(&p)?.into(),
+                StaticSource::Embedded(b) => b.into(),
+            };
             respond_extra(
                 stream,
                 200,
@@ -685,12 +689,52 @@ fn rel(state: &State, p: &PathBuf) -> String {
         .unwrap_or_else(|_| p.display().to_string())
 }
 
-fn static_file(state: &State, url_path: &str) -> Option<(PathBuf, String)> {
+enum StaticSource {
+    Disk(PathBuf),
+    Embedded(&'static [u8]),
+}
+
+fn static_file(state: &State, url_path: &str) -> Option<(StaticSource, String)> {
     let rel = url_path.trim_start_matches('/');
     if rel.split('/').any(|seg| seg == "..") {
         return None;
     }
+    let no_ext = Path::new(rel).extension().is_none();
 
+    // Embedded roots first (production / single-binary mode): serve straight
+    // from the binary's memory, no disk involved.
+    for dir in &state.embedded {
+        if let Some(f) = dir.get_file(rel) {
+            return Some((
+                StaticSource::Embedded(f.contents()),
+                mime_type(Path::new(rel)).to_string(),
+            ));
+        }
+        if dir.get_dir(rel).is_some() {
+            let idx = format!("{rel}/index.html");
+            if let Some(f) = dir.get_file(&idx) {
+                return Some((
+                    StaticSource::Embedded(f.contents()),
+                    mime_type(Path::new(&idx)).to_string(),
+                ));
+            }
+        }
+    }
+    // SPA fallback: extensionless route paths resolve to the embedded index.html.
+    if no_ext {
+        if let Some(f) = state
+            .embedded
+            .iter()
+            .find_map(|d| d.get_file("index.html"))
+        {
+            return Some((
+                StaticSource::Embedded(f.contents()),
+                mime_type(Path::new("index.html")).to_string(),
+            ));
+        }
+    }
+
+    // Disk roots (dev mode).
     let mut fallback = None;
     for root in &state.config.statics {
         let mut candidate = root.join(rel);
@@ -699,9 +743,9 @@ fn static_file(state: &State, url_path: &str) -> Option<(PathBuf, String)> {
         }
         if candidate.is_file() {
             let mime = mime_type(&candidate).to_string();
-            return Some((candidate, mime));
+            return Some((StaticSource::Disk(candidate), mime));
         }
-        if fallback.is_none() && !PathBuf::new().join(rel).extension().is_some() {
+        if fallback.is_none() && no_ext {
             let index = root.join("index.html");
             if index.is_file() {
                 fallback = Some(index);
@@ -711,11 +755,11 @@ fn static_file(state: &State, url_path: &str) -> Option<(PathBuf, String)> {
 
     fallback.map(|p| {
         let mime = mime_type(&p).to_string();
-        (p, mime)
+        (StaticSource::Disk(p), mime)
     })
 }
 
-fn mime_type(path: &PathBuf) -> &'static str {
+fn mime_type(path: &Path) -> &'static str {
     match path
         .extension()
         .and_then(|e| e.to_str())
