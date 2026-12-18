@@ -39,8 +39,7 @@ fn def(id: &str) -> JsValue {
     d.prop_str("at", "").str("tag", id).tree(
         m("span")
             .class("ui-reltime")
-            .attr("data-ui-reltime", id)
-            .attr("title", ""),
+            .attr("data-ui-reltime", id),
     );
     d.method("init", |this, _args| {
         let tag = js::get_str(&this, "tag");
