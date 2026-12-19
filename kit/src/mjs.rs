@@ -102,6 +102,21 @@ pub fn router_set_mode(mode: &str) {
     js::call(&router(), "setMode", &[JsValue::from_str(mode)]);
 }
 
+pub fn router_set_title_format<F>(format: F)
+where
+    F: FnMut(JsValue) -> JsValue + 'static,
+{
+    js::call(&router(), "setTitleFormat", &[js::fn1(format)]);
+}
+
+pub fn router_format_title(title: &str) -> String {
+    js::describe(&js::call(
+        &router(),
+        "formatTitle",
+        &[JsValue::from_str(title)],
+    ))
+}
+
 pub fn router_register<F>(uri: &str, title: &str, make: F)
 where
     F: FnMut(JsValue) -> JsValue + 'static,
